@@ -1,0 +1,194 @@
+{
+  "_type_name": "Pipeline",
+  "id": "DNA-reseq_PE_somatic_Illumina",
+  "description": "",
+  "databases": [
+    "ensembl",
+    "hgmd",
+    "dbnlvar"
+  ],
+  "required_info": {
+    "rawdata_in_genesys": [
+      "BIT"
+    ],
+    "species_name": "{<analysis.species>}",
+    "species": "{<references.species.id(species_name)>}",
+    "genome_version": "{{analysis.genome_version}}",
+    "reference": "{<species.genome_version.id(genome_version)>}",
+    "panel_collection": "{<PanelCollection(analysis.genome_version, species=species_name)>}",
+    "panel_info": "{<panel_collection.get_panel(analysis.panel)>}",
+    "hg38_assemblies": "{<panel_collection.hg38_assemblies_list>}",
+    "big_analysis_types": "{<panel_collection.big_analysis_types_list>}",
+    "exomes_with_mt": "{<panel_collection.exomes_with_mt_list>}",
+    "panels_without_sex_chrs": "{<panel_collection.panels_without_sex_chrs_list>}",
+    "panels_with_umis": "{<panel_collection.panels_with_umis_list>}",
+    "panels_with_alus": "{<panel_collection.panels_with_alus_list>}",
+    "panels_with_sample_tracking": "{<panel_collection.panels_with_sample_tracking>}",
+    "panels_with_amplicons": "{<panel_collection.panels_with_amplicons_list>}",
+    "precon_analysis_types": "{<panel_collection.precon_analysis_types_list>}",
+    "prs_analysis_types": "{<panel_collection.prs_analysis_types_list>}",
+    "panels_sv_tumor_only": "{<panel_collection.panels_sv_tumor_only_list>}",
+    "nc_stats_panel": "{<panel_collection.get_panel(analysis.nc_stats_panel) if analysis.nc_stats_panel else None>}",
+    "exome_all_genes": "{<panel_collection.get_panel('exome_all_genes') if analysis.type in big_analysis_types or analysis.panel in ['ccp17','twistexome'] else None>}",
+    "reference_sample": "{<species.reference_sample>}",
+    "ontologies": "{<references.ontologies>}",
+    "varnote_dbs": "{<references.varnote_dbs>}",
+    "vario_dbs": "{<references.vario_dbs>}",
+    "regtools_dbs": "{<references.regtools_dbs>}",
+    "annotsv_dbs": "{<references.annotsv_dbs>}",
+    "resources": "{<references.resources>}",
+    "validation_reference_data": "{<references.validation_reference_data>}",
+    "read_length": "{<analysis.read_length>}",
+    "default_loop": "{% if analysis.has_info('replicate') %}replicate{% else %}sample{% endif %}",
+    "chr_loop": "{<species.genome_version.id(genome_version).interest_contigs if analysis.type in ['exome','genome'] else ['mitochondrial_chr'] if analysis.type not in big_analysis_types and analysis.panel == 'mtc1' else ['autosomes'] if analysis.panel in panels_without_sex_chrs else ['autosomes', 'sex_chrs']>}",
+    "genes": "{<sample.study_gene if 'sample' in locals() and getattr(sample, 'study_gene', None) else analysis.get_analysis_study_gene(panel_info)>}",
+    "ensembl_version": "{<available_annotations['ENSEMBL']['version'].name>}",
+    "exome_prefixes": "{<panel_collection.exome_prefixes()>}"
+  },
+  "aliases": {
+    "rawdata": "{<analysis.downstream(depth='File')>}",
+    "forward_reads": "{<filter(lambda x: x.id == 'R1', analysis.downstream(depth='File'))>}",
+    "reverse_reads": "{<filter(lambda x: x.id == 'R2', analysis.downstream(depth='File'))>}"
+  },
+  "module": [
+    {
+      "id": "adapter_trimming",
+      "conditional": "{<analysis.panel not in panels_with_umis>}",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    },
+    {
+      "id": "references",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    },
+    {
+      "id": "target_chrextract",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    },
+    {
+      "id": "mapping_somatic",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    },
+    {
+      "id": "stats",
+      "output": [
+        "mapping_stats",
+        "coverage_stats"
+      ],
+      "module": [
+        {
+          "id": "rawdata_stats",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "mapping_stats",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "coverage_stats",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "variant_calling_stats",
+          "conditional": "{<not analysis.validation>}",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        }
+      ]
+    },
+    {
+      "id": "CNVs",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    },
+    {
+      "id": "variant_calling_somatic",
+      "module": [
+        {
+          "id": "gatk_somatic",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "var_normalization",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        }
+      ]
+    },
+    {
+      "id": "SVs",
+      "description": "Module for identification of structural variants",
+      "conditional": "{<analysis.type in ['genome', 'somatic'] and analysis.panel != 'mtc1' and panel_info.id != 'brcas_somatic'>}",
+      "module": [
+        {
+          "id": "variant_calling_sv",
+          "module": [
+            {
+              "id": "manta",
+              "package": "pypeman",
+              "package_path": "templates/modules"
+            }
+          ]
+        },
+        {
+          "id": "annotation_sv",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        }
+      ]
+    },
+    {
+      "id": "annotations",
+      "conditional": "{<not analysis.validation or analysis.type in ['pc2', 'pc3', 'screening_exome']>}",
+      "output": "join_chromosomes",
+      "threads": 4,
+      "module": [
+        {
+          "id": "annotation",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "join_chromosomes",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        }
+      ]
+    },
+    {
+      "id": "bureaucracy",
+      "conditional": "{<not analysis.validation or analysis.type in ['pc2', 'pc3', 'screening_exome']>}",
+      "threads": 4,
+      "output": "common_jobs",
+      "module": [
+        {
+          "id": "external_client_specific_jobs",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "LDM",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        },
+        {
+          "id": "common_jobs",
+          "package": "pypeman",
+          "package_path": "templates/modules"
+        }
+      ]
+    },
+    {
+      "id": "concordance",
+      "package": "pypeman",
+      "package_path": "templates/modules"
+    }
+  ]
+}
