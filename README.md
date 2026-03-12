@@ -56,9 +56,9 @@ Selected variants were manually reviewed using **Integrative Genomics Viewer (IG
 
 ## Software versions
 
-- bwa v0.7.17  
-- samtools v1.17  
-- manta v1.6.0  
+- bwa v0.7.17-r1188  
+- samtools v1.2  
+- manta v1.5.0  
 - GATK (somatic variant calling)
 
 ---
